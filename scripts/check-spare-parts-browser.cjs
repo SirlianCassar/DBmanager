@@ -63,15 +63,27 @@ const { chromium } = require('playwright');
     await page.fill('#spareSearch', '');
     await page.locator('#spareList [data-spare-remove]').nth(1).click();
     assert.equal(await page.locator('#spareList tbody tr').count(), seed);
+    const removedSku = await page.evaluate(() => {
+      const present = new Set(testState.db.usExpressSpareParts.parts.map(part => part.sku));
+      return globalThis.CAIRM_US_EXPRESS_SPARE_PARTS.find(part => !present.has(part.sku)).sku;
+    });
+
+    await page.click('#settingsButton');
+    await page.click('#importSpareSeed');
+    assert.equal(await page.locator('#spareList tbody tr').count(), seed + 1, 'Settings import adds back the missing seed part');
+    await page.click('#importSpareSeed');
+    assert.equal(await page.locator('#spareList tbody tr').count(), seed + 1, 'A second import adds nothing');
+    await page.click('#closeSettings');
 
     const exported = await page.evaluate(() => testExport().usExpressSpareParts);
-    assert.equal(exported.message, 'Express only for the parts in red.');
-    assert.equal(exported.parts.length, seed);
+    assert.equal(exported.message, 'Express only for the parts in red.', 'The import keeps the message');
+    assert.equal(exported.parts.length, seed + 1);
     assert.deepEqual(exported.parts[0], { sku: '9000001', name: 'TEST PART RENAMED' });
-    assert.equal(new Set(exported.parts.map(part => part.sku)).size, seed, 'SKUs stay unique');
+    assert.equal(exported.parts.at(-1).sku, removedSku);
+    assert.equal(new Set(exported.parts.map(part => part.sku)).size, seed + 1, 'SKUs stay unique');
     assert.equal(await page.evaluate(() => testState.dirty), true);
     assert.deepEqual(errors, []);
-    console.log('Spare parts browser OK: seed from Cairm, add, edit, remove, SKU validation, single global message and export.');
+    console.log('Spare parts browser OK: seed from Cairm, import from settings, add, edit, remove, SKU validation, single global message and export.');
   } finally {
     await browser.close();
   }

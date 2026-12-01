@@ -1338,7 +1338,7 @@
   <dialog class="settings-modal" id="settingsModal" aria-labelledby="settingsTitle">
     <div class="settings-content">
       <div class="settings-header">
-        <h2 id="settingsTitle">Check settings</h2>
+        <h2 id="settingsTitle">Settings</h2>
         <button type="button" class="icon" id="closeSettings" aria-label="Close settings" title="Close">×</button>
       </div>
       <p>Clear checks independently for each section. This action can be saved with the database.</p>
@@ -1347,6 +1347,9 @@
         <div class="reset-row"><span>Products</span><button type="button" data-reset-validation="products">Clear checks</button></div>
         <div class="reset-row"><span>SKUs</span><button type="button" data-reset-validation="skus">Clear checks</button></div>
         <div class="reset-row"><span>Bundles</span><button type="button" data-reset-validation="bundles">Clear checks</button></div>
+      </div>
+      <div class="reset-list">
+        <div class="reset-row"><span>Spare part warning</span><button type="button" id="importSpareSeed">Importer la liste intégrée</button></div>
       </div>
     </div>
   </dialog>
@@ -3438,11 +3441,44 @@
 
       $("spareSearch").addEventListener("input", renderSparesView);
 
-      $("spareSeed").addEventListener("click", (event) => {
-        if (!event.target.closest("#seedSpareParts") || !state.db || spareParts()) return;
-        state.db.usExpressSpareParts = { message: SPARE_DEFAULT_MESSAGE, parts: SPARE_SEED.map((part) => ({ sku: spareSku(part.sku), name: text(part.name) })) };
+      // Ajoute les pièces de la liste intégrée absentes de la base, à la suite des pièces
+      // existantes. Les pièces déjà présentes et le message ne changent pas.
+      function missingSeedParts() {
+        const data = spareParts();
+        const known = new Set((data && Array.isArray(data.parts) ? data.parts : []).map((part) => spareSku(part && part.sku)));
+        return SPARE_SEED
+          .map((part) => ({ sku: spareSku(part.sku), name: text(part.name) }))
+          .filter((part) => !known.has(part.sku) && known.add(part.sku));
+      }
+
+      function importSpareSeed() {
+        const missing = missingSeedParts();
+        if (!missing.length) return 0;
+        ensureSpareParts().parts.push(...missing);
         markDirty();
         renderSparesView();
+        return missing.length;
+      }
+
+      $("spareSeed").addEventListener("click", (event) => {
+        if (!event.target.closest("#seedSpareParts") || !state.db || spareParts()) return;
+        importSpareSeed();
+      });
+
+      $("importSpareSeed").addEventListener("click", () => {
+        if (!state.db) return;
+        const missing = missingSeedParts().length;
+        if (!missing) {
+          alert(`Les ${SPARE_SEED.length} pièces de la liste intégrée sont déjà dans la base.`);
+          return;
+        }
+        const data = spareParts();
+        const current = data && Array.isArray(data.parts) ? data.parts.length : 0;
+        const prompt = current
+          ? `Ajouter ${missing} pièce${missing > 1 ? "s" : ""} de la liste intégrée ? Les ${current} pièces déjà en base et le message restent inchangés.`
+          : `Importer les ${missing} pièces de la liste intégrée ?`;
+        if (!confirm(prompt)) return;
+        importSpareSeed();
       });
 
       $("spareList").addEventListener("change", (event) => {
