@@ -24,10 +24,12 @@
     if (/^\{?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\}?$/.test(key)) {
       return key.replace(/[{}]/g, "");
     }
-    // Countries accept typography only; products retain separators, numbers and suffixes.
+    // Countries accept typography and explicit bilingual equivalents; products retain separators, numbers and suffixes.
     if (type === "country") {
-      key = key.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+      key = key.replace(/[\u00ad\u200b\u2060\ufeff]/g, "").replace(/-/g, " ").replace(/\s+/g, " ").trim();
       // Explicit bilingual equivalence, also supported by older databases without the short French alias.
+      if (["viet nam", "vietnam"].includes(key)) key = "vietnam";
+      if (["pays bas", "paysbas", "netherlands"].includes(key)) key = "netherlands";
       if (["etats unis", "etats unis d'amerique", "united states", "united states of america", "usa"].includes(key)) key = "united states";
     }
     return key;
@@ -49,6 +51,7 @@
   function pushLocalRuleAlias(index, id, record, type) {
     const aliases = new Set([
       record && record.name, record && record.label_fr, record && record.labelFr,
+      ...(type === "country" ? [record && record.label_en, record && record.labelEn] : []),
       ...(Array.isArray(record && record.aliases) ? record.aliases : typeof (record && record.aliases) === "string" ? [record.aliases] : [])
     ]);
     const keys = new Set();
@@ -238,26 +241,19 @@
     return String(value);
   }
 
-  function formatServicePrice(price, currencyOverride = "") {
+  function formatServicePrice(price) {
     if (price === null || price === undefined) {
       return "";
     }
     if (typeof price === "string" || typeof price === "number") {
-      const text = String(price).trim();
-      return currencyOverride && /\s(?:EUR|€)\s*$/i.test(text)
-        ? text.replace(/\s(?:EUR|€)\s*$/i, ` ${currencyOverride}`)
-        : text;
+      return String(price).trim();
     }
     if (typeof price !== "object" || price.amount === null || price.amount === undefined) {
       return "";
     }
     const amount = Number(price.amount);
     const rawAmount = Number.isFinite(amount) ? amount.toLocaleString("en-US") : String(price.amount);
-    const sourceCurrency = String(price.currency || "").trim();
-    const currency =
-      currencyOverride && (!sourceCurrency || /^(?:EUR|€)$/i.test(sourceCurrency))
-        ? currencyOverride
-        : sourceCurrency;
+    const currency = String(price.currency || "").trim();
     return `${rawAmount} ${currency}`.trim();
   }
 
@@ -407,11 +403,10 @@
     const spareUsesCountry = countryBlocksSpare || !zoneRule || productSpareStatus === null;
     const rmaStatus = missingGaProductRule && !countryBlocksRma ? null : rmaUsesCountry ? countryRmaStatus : productRmaStatus;
     const spareStatus = missingGaProductRule && !countryBlocksSpare ? null : spareUsesCountry ? countrySpareStatus : productSpareStatus;
-    const priceCurrencyOverride = zoneKey === "usa" ? "USD" : "";
     const paid = productRma.paid || {};
     const countryTransportFee = productRma.extra_transport_fees && countryInfo ? productRma.extra_transport_fees[countryInfo.id] : null;
-    const transportFee = formatServicePrice(countryTransportFee, priceCurrencyOverride) ? countryTransportFee : (productRma.default_transport_fee || null);
-    const paidHasContent = !!(paid.location || formatServicePrice(paid.price, priceCurrencyOverride));
+    const transportFee = formatServicePrice(countryTransportFee) ? countryTransportFee : (productRma.default_transport_fee || null);
+    const paidHasContent = !!(paid.location || formatServicePrice(paid.price));
     const explicitPaidStatus = normalizeServiceStatus(paid.status);
     const paidStatus = missingGaProductRule ? null : explicitPaidStatus === null ? paidHasContent : explicitPaidStatus;
     const paidRepairAllowed = !countryBlocksPaid && !missingGaProductRule && (paidStatus === true || paidStatus === "temp");
@@ -441,8 +436,8 @@
         warranty: formatWarrantyDuration(countryRma.warranty_duration),
         location: getLocationLabel(productRma.location),
         paidLocation: paidRepairFrance ? "Carentoir" : paidRepairAllowed ? getLocationLabel(paid.location) : "",
-        paidPrice: paidRepairAllowed ? formatServicePrice(paid.price, priceCurrencyOverride) : "",
-        transportFee: paidRepairAllowed ? formatServicePrice(transportFee, priceCurrencyOverride) : "",
+        paidPrice: paidRepairAllowed ? formatServicePrice(paid.price) : "",
+        transportFee: paidRepairAllowed ? formatServicePrice(transportFee) : "",
         paidStatus: countryBlocksPaid ? countryPaidStatus === "temp" ? "temp" : false : paidStatus
       },
       spareParts: {
@@ -561,7 +556,7 @@
     installLocalServiceRulesFromCairmDb(db);
     return { resolve: resolveLocalDocumentServiceData, identityKey: normalizeLocalIdentityKey, resolveCountry: resolveLocalCountry, resolveProduct: resolveLocalProductOrBundle, rules: localServiceRules, formatWarrantyDuration, getSignalValueLabel, formatServiceExchangeLabel };
   }
-  const api = { create, version: "0.48.0", sourceHash: "32611b56ad6b68ad482feaf01a30edc3eb65228f37f9f2407ad57ae5683d1218" };
+  const api = { create, version: "0.60.2", sourceHash: "4f8371ba3e7e2cd46964630b86aa8612c75408be5273ef0245e1963e09ba8db4" };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CairmAuditRuntime = api;
 })(globalThis);

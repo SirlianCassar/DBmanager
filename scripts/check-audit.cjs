@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { generate, target } = require('./sync-cairm-runtime.cjs');
+const { generate, target, readCairmSource, extractFunction } = require('./sync-cairm-runtime.cjs');
 const { naCheck, integrity } = require('../src/renderer/db-audit.js');
 const { scan, hasProductData } = require('../src/renderer/db-audit.js');
 const { cleanupSyntax } = require('../src/renderer/db-maintenance.js');
@@ -66,11 +66,10 @@ assert.equal(JSON.stringify(orphan), before, 'Both scans are read-only');
 assert(integrity({ ids: {}, countries: { X: null }, products: { X: null }, activeBundles: [null] }).length > 0);
 
 // Use the actual HTML renderer as an independent oracle for warranty N/A under No.
-const source = fs.readFileSync(require.resolve('../../Cairm/Cairm/extensions/cairm/content.js'), 'utf8');
+const source = readCairmSource();
 const render = vm.createContext({ escapeHtml: value => String(value ?? ''), formatDocumentSignalsRichTextHtml: value => String(value ?? ''), translateCairnContent: (key, fallback) => fallback, normalizeComparableText: value => String(value || '').trim().toLowerCase() });
 for (const name of ['formatDocumentSignalsDisplayText', 'getDocumentInfoTone', 'buildDocumentSignalsDetailRowHtml', 'formatWarrantyDuration']) {
-  const start = source.indexOf(`  function ${name}(`);
-  vm.runInContext(source.slice(start, source.indexOf('\n  }', start) + 4), render);
+  vm.runInContext(extractFunction(source, name), render);
 }
 assert.match(render.buildDocumentSignalsDetailRowHtml('RMA warranty', render.formatWarrantyDuration(undefined), ''), /<strong>N\/A<\/strong>/);
 
