@@ -14,6 +14,9 @@
       if (!object(value)) { add(path, 'Objet absent ou format invalide'); return false; }
       return true;
     };
+    const lifecycle = (record, path) => {
+      if (own(record, 'end_of_life') && typeof record.end_of_life !== 'boolean') add(`${path}.end_of_life`, 'Fin de vie : valeur invalide');
+    };
     if (!requireObject(db, '$')) return issues;
     for (const scope of ['ids', 'countries', 'products']) requireObject(db[scope], scope);
     const ids = object(db.ids) ? db.ids : {};
@@ -59,6 +62,7 @@
       reference('products', id, path);
       if (!requireObject(product, path)) continue;
       important(product, path);
+      lifecycle(product, path);
       if (requireObject(product.zones, `${path}.zones`)) {
         for (const zone of zones) if (!own(product.zones, zone)) add(`${path}.zones.${zone}`, 'Règles régionales absentes');
         for (const [zone, rule] of Object.entries(product.zones)) {
@@ -104,6 +108,7 @@
     }
     const bundle = (record, path) => {
       if (!requireObject(record, path)) return;
+      lifecycle(record, path);
       if (!Array.isArray(record.products) || !record.products.length) add(`${path}.products`, 'Composition absente : bundle non résolu par Cairm');
       for (const id of Array.isArray(record.products) ? record.products : []) reference('products', id, `${path}.products`);
     };

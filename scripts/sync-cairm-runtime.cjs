@@ -6,8 +6,8 @@ const extensionRoot = path.resolve(__dirname, '../../Cairm/Cairm/extensions/cair
 const target = path.resolve(__dirname, '../src/renderer/cairm-runtime.js');
 const names = ['normalizeText', 'normalizeComparableText', 'normalizeLocalIdentityKey', 'findLocalIdentityMatches', 'pushLocalRuleAlias',
   'resolveProductIdsFromActiveBundleComposition', 'normalizeActiveBundleProductIds', 'buildLocalServiceIndex',
-  'installLocalServiceRulesFromCairmDb', 'resolveLocalIndexEntry', 'resolveExactLocalIndexEntry', 'resolveLocalCountry',
-  'resolveLocalProductOrBundle', 'normalizeServiceStatus', 'formatWarrantyDuration', 'formatServicePrice', 'getLocationLabel',
+  'installLocalServiceRulesFromCairmDb', 'resolveExactLocalIndexEntry', 'resolveLocalCountry',
+  'isEndOfLifeRecord', 'resolveLocalProductOrBundle', 'normalizeServiceStatus', 'formatWarrantyDuration', 'formatServicePrice', 'getLocationLabel',
   'combineServiceStatuses', 'combineServiceLevels', 'isRestrictiveCountryStatus', 'getCountryTemporaryCommentOverride',
   'isFranceCountryInfo', 'normalizeProductSkuValues', 'resolveProductSkuValues', 'buildLocalProductServiceDetail',
   'resolveLocalDocumentServiceData', 'getSignalValueLabel', 'formatExchangeStatus', 'formatServiceExchangeLabel'];

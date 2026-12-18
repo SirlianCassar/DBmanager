@@ -171,10 +171,6 @@
     return localServiceRules;
   }
 
-  function resolveLocalIndexEntry(value, index) {
-    return resolveExactLocalIndexEntry(value, index);
-  }
-
   function resolveExactLocalIndexEntry(value, index) {
     // CRM GUIDs are deliberately ignored: only a unique textual identity selects rules.
     const names = findLocalIdentityMatches(value, index);
@@ -202,6 +198,11 @@
     };
   }
 
+  function isEndOfLifeRecord(record) {
+    const value = record && record.end_of_life;
+    return value === true || normalizeComparableText(value) === "yes";
+  }
+
   function resolveLocalProductOrBundle(value) {
     const match = resolveExactLocalIndexEntry(value, [...(localServiceRules.productIndex || []), ...(localServiceRules.bundleIndex || [])]);
     if (!match) return null;
@@ -209,7 +210,8 @@
     return {
       type: bundle ? "bundle" : "product", id: match.id,
       displayName: match.record?.name || value || match.id,
-      productIds: bundle ? (Array.isArray(match.record?.products) ? match.record.products : []) : [match.id]
+      productIds: bundle ? (Array.isArray(match.record?.products) ? match.record.products : []) : [match.id],
+      endOfLife: bundle && isEndOfLifeRecord(match.record)
     };
   }
 
@@ -428,6 +430,7 @@
       dataMissing: missingGaProductRule,
       name: (productDisplay && productDisplay.name) || productId,
       zone: zoneKey || "",
+      endOfLife: isEndOfLifeRecord(productRecord),
       skus: skuData.values,
       skuScope: skuData.scope,
       rma: {
@@ -556,7 +559,7 @@
     installLocalServiceRulesFromCairmDb(db);
     return { resolve: resolveLocalDocumentServiceData, identityKey: normalizeLocalIdentityKey, resolveCountry: resolveLocalCountry, resolveProduct: resolveLocalProductOrBundle, rules: localServiceRules, formatWarrantyDuration, getSignalValueLabel, formatServiceExchangeLabel };
   }
-  const api = { create, version: "0.60.2", sourceHash: "4f8371ba3e7e2cd46964630b86aa8612c75408be5273ef0245e1963e09ba8db4" };
+  const api = { create, version: "0.65.0", sourceHash: "b24b3d0d781d0a786a92f93c765be08edb867b600f3754faac88a150ba906186" };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CairmAuditRuntime = api;
 })(globalThis);

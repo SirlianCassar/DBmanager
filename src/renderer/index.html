@@ -1554,8 +1554,31 @@
           record &&
           typeof record === "object" &&
           !Array.isArray(record) &&
-          Object.keys(record).some((key) => key !== "skus")
+          Object.keys(record).some((key) => key !== "skus" && key !== "end_of_life")
         );
+      }
+
+      function isEndOfLife(record) {
+        return !!(record && (record.end_of_life === true || text(record.end_of_life).toLowerCase() === "yes"));
+      }
+
+      function endOfLifeCheckHtml(attributes, checked) {
+        return `<label class="checkline eol-check"><input type="checkbox" ${attributes} ${checked ? "checked" : ""}> End of life</label>`;
+      }
+
+      function setProductEndOfLife(id, endOfLife) {
+        const record = state.db.products[id] ||= {};
+        if (endOfLife) record.end_of_life = true;
+        else delete record.end_of_life;
+        if (!Object.keys(record).length) delete state.db.products[id];
+        markDirty();
+      }
+
+      function bindProductEndOfLife(root) {
+        root.querySelectorAll("[data-product-eol]").forEach((input) => input.addEventListener("change", () => {
+          setProductEndOfLife(input.dataset.productEol, input.checked);
+          renderProductList();
+        }));
       }
 
       function productHasNote(record) {
@@ -1734,7 +1757,8 @@
           name: text(meta.name) || id,
           products: Array.isArray(meta.products) ? meta.products : [],
           aliases: Array.isArray(meta.aliases) ? meta.aliases : [],
-          notes: text(meta.notes)
+          notes: text(meta.notes),
+          endOfLife: isEndOfLife(meta)
         }));
         return sortByMode(rows, state.bundleSort);
       }
@@ -1940,7 +1964,9 @@
         if (!draft || !current || (state.bundleCreationDraft && state.bundleCreationDraft.id === draft.id)) return false;
         const currentProducts = Array.isArray(current.products) ? current.products : [];
         const draftProducts = Array.isArray(draft.products) ? draft.products : [];
-        return text(draft.name) !== text(current.name) || JSON.stringify(draftProducts) !== JSON.stringify(currentProducts);
+        return text(draft.name) !== text(current.name)
+          || JSON.stringify(draftProducts) !== JSON.stringify(currentProducts)
+          || !!draft.endOfLife !== isEndOfLife(current);
       }
 
       function pendingWorkLabels() {
@@ -2546,7 +2572,7 @@
         els.productList.innerHTML = rows.map((product) => `
           <button type="button" class="item${product.id === state.selectedProductId ? " is-active" : ""}${product.isDraft ? " is-draft" : checkedClass("products", product.id)}${product.record ? "" : " has-no-data"}" data-product="${esc(product.id)}">
             <span class="title-row"><strong>${esc(product.name)}</strong><span class="meta">${esc(product.id)}</span></span>
-            ${product.isDraft ? '<span class="badge temp">Temporary</span>' : productHasNote(product.record) ? '<span class="badge note-badge">Note</span>' : ""}
+            ${product.isDraft ? '<span class="badge temp">Temporary</span>' : `<span class="country-statuses">${productHasNote(product.record) ? '<span class="badge note-badge">Note</span>' : ""}${isEndOfLife(state.db.products[product.id]) ? '<span class="badge eol">EOL</span>' : ""}</span>`}
           </button>
         `).join("") || '<div class="empty">No products</div>';
         els.productList.querySelectorAll("[data-product]").forEach((button) => button.addEventListener("click", () => {
@@ -2651,6 +2677,7 @@
                     <div class="row-title">${esc(productName(id))}</div>
                     <div class="editor-id">${esc(id)}</div>
                     ${isDraft ? '<span class="badge temp">Temporary</span>' : verifiedCheckbox("products", id)}
+                    ${isDraft ? "" : endOfLifeCheckHtml(`data-product-eol="${esc(id)}"`, isEndOfLife(state.db.products[id]))}
                   </div>
                   ${zoneTabsHtml(product)}
                 </div>
@@ -2661,6 +2688,7 @@
               <div class="empty">No data for this region</div>
             </div>
           `;
+        if (!isDraft) bindProductEndOfLife(els.productEditor);
         if (!isDraft) bindVerifiedCheckbox(els.productEditor, () => {
             renderProductList();
             renderProductEditor();
@@ -2701,6 +2729,7 @@
                   ${isDraft ? `<input class="row-title title-name-input" id="productName" value="${esc(state.productCreationDraft.name)}" placeholder="New product" aria-label="Product name">` : `<div class="row-title">${esc(productName(id))}</div>`}
                   <div class="editor-id">${esc(id)}</div>
                   ${isDraft ? '<span class="badge temp">Temporary</span>' : verifiedCheckbox("products", id)}
+                  ${isDraft ? "" : endOfLifeCheckHtml(`data-product-eol="${esc(id)}"`, isEndOfLife(state.db.products[id]))}
                 </div>
                 ${isDraft ? '<div class="name-validation" id="productNameError" role="alert" hidden></div>' : ""}
                 ${zoneTabsHtml(product)}
@@ -2758,6 +2787,7 @@
             ${importantInformationHtml(product, "global", "Important information · All regions")}
           </div>
         `;
+        if (!isDraft) bindProductEndOfLife(els.productEditor);
         if (!isDraft) bindVerifiedCheckbox(els.productEditor, () => {
           renderProductList();
           renderProductEditor();
@@ -3085,7 +3115,7 @@
           <button type="button" class="item${bundle.id === state.selectedBundleId ? " is-active" : ""}${bundle.isDraft ? " is-draft" : checkedClass("bundles", bundle.id)}" data-bundle="${esc(bundle.id)}">
             <strong>${esc(bundle.name)}</strong>
             <span class="meta">${esc(bundle.id)} · ${bundle.products.length} product${bundle.products.length === 1 ? "" : "s"}</span>
-            ${bundle.isDraft ? '<span class="badge temp">Temporary</span>' : ""}
+            ${bundle.isDraft ? '<span class="badge temp">Temporary</span>' : bundle.endOfLife ? '<span class="badge eol">EOL</span>' : ""}
           </button>
         `).join("") || '<div class="empty">No bundles</div>';
         els.bundleList.querySelectorAll("[data-bundle]").forEach((button) => button.addEventListener("click", () => {
@@ -3114,7 +3144,7 @@
         }
         const editorBundleId = current ? state.selectedBundleId : creationDraft.id;
         if (current && (!state.bundleEditorDraft || state.bundleEditorDraft.id !== editorBundleId)) {
-          state.bundleEditorDraft = { id: editorBundleId, name: text(current.name), search: "", products: [...(Array.isArray(current.products) ? current.products : [])] };
+          state.bundleEditorDraft = { id: editorBundleId, name: text(current.name), search: "", products: [...(Array.isArray(current.products) ? current.products : [])], endOfLife: isEndOfLife(current) };
         }
         const editorDraft = creationDraft || state.bundleEditorDraft;
         const selected = editorDraft.products || [];
@@ -3128,6 +3158,7 @@
                   <input class="row-title title-name-input" id="bundleName" value="${esc(editorDraft.name)}" placeholder="New bundle" aria-label="Bundle name">
                   <div class="editor-id">${esc(editorBundleId)}</div>
                   ${isDraft ? '<span class="badge temp">Temporary</span>' : verifiedCheckbox("bundles", state.selectedBundleId)}
+                  ${endOfLifeCheckHtml('id="bundleEol"', editorDraft.endOfLife)}
                   ${isDraft ? "" : `<span class="badge temp" id="bundleUnsavedBadge" ${hasChanges ? "" : "hidden"}>Unsaved</span>`}
                 </div>
                 <div class="name-validation" id="bundleNameError" role="alert" hidden></div>
@@ -3163,6 +3194,10 @@
           editorDraft.name = event.target.value;
           clearNameValidation("bundleName", "bundleNameError");
           renderBundleList();
+          updateBundleEditControls();
+        });
+        $("bundleEol").addEventListener("change", (event) => {
+          editorDraft.endOfLife = event.target.checked;
           updateBundleEditControls();
         });
         $("saveBundle").addEventListener("click", saveBundle);
@@ -3209,10 +3244,13 @@
         if (!validateEntityName("bundles", id, name, "bundleName", "bundleNameError")) return;
         state.db.ids.bundles ||= {};
         const previous = state.db.ids.bundles[id] || {};
-        state.db.ids.bundles[id] = { ...previous, name, products: [...(draft.products || [])], aliases: Array.from(new Set([...(Array.isArray(previous.aliases) ? previous.aliases : []), name])), _source: { file: "cairmdb-manager" } };
+        const record = { ...previous, name, products: [...(draft.products || [])], aliases: Array.from(new Set([...(Array.isArray(previous.aliases) ? previous.aliases : []), name])), _source: { file: "cairmdb-manager" } };
+        if (draft.endOfLife) record.end_of_life = true;
+        else delete record.end_of_life;
+        state.db.ids.bundles[id] = record;
         state.selectedBundleId = id;
         if (state.bundleCreationDraft && state.bundleCreationDraft.id === id) state.bundleCreationDraft = null;
-        state.bundleEditorDraft = { id, name, search: text(draft.search), products: [...(draft.products || [])] };
+        state.bundleEditorDraft = { id, name, search: text(draft.search), products: [...(draft.products || [])], endOfLife: !!draft.endOfLife };
         syncActiveBundles();
         markDirty();
         renderBundlesView();
@@ -3261,7 +3299,7 @@
         clearListContext("bundles");
         state.previousBundleId = state.selectedBundleId;
         const id = nextBundleId();
-        state.bundleCreationDraft = { id, name: "", search: "", products: [], listContext };
+        state.bundleCreationDraft = { id, name: "", search: "", products: [], endOfLife: false, listContext };
         state.bundleEditorDraft = null;
         state.selectedBundleId = id;
         renderBundlesView();
@@ -3289,7 +3327,8 @@
           id: state.selectedBundleId,
           name: text(current.name),
           search: text(state.bundleEditorDraft.search),
-          products: [...(Array.isArray(current.products) ? current.products : [])]
+          products: [...(Array.isArray(current.products) ? current.products : [])],
+          endOfLife: isEndOfLife(current)
         };
         renderBundlesView();
       }

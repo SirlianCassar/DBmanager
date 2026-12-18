@@ -59,6 +59,21 @@ const allZones = () => Object.fromEntries(completeness.ZONES.map(zone => [zone, 
 assert.equal(completeness.getProductDataState({ zones: allZones() }), 'complete');
 assert.equal(completeness.getProductDataState(null), 'empty');
 assert.equal(completeness.getProductDataState({ skus: { global: 'X' } }), 'empty', 'SKUs alone are not GA data');
+assert.equal(completeness.getProductDataState({ end_of_life: true, skus: { global: 'X' } }), 'empty', 'End of life alone is not GA data');
+
+const lifecycle = vm.createContext({ text: value => String(value == null ? '' : value).trim() });
+for (const name of ['isEndOfLife']) {
+  const start = source.indexOf(`      function ${name}(`);
+  assert(start >= 0, name);
+  vm.runInContext(source.slice(start, source.indexOf('\n      }', start) + 8), lifecycle);
+}
+assert.equal(lifecycle.isEndOfLife({ end_of_life: true }), true);
+assert.equal(lifecycle.isEndOfLife({ end_of_life: false }), false);
+assert.equal(lifecycle.isEndOfLife({}), false);
+const lifecycleIssues = require('../src/renderer/db-audit.js').integrity({ ids: { countries: {}, products: { P1: { name: 'One' } }, bundles: { B1: { name: 'Kit', products: ['P1'], end_of_life: 'soon' } }, locations: {} }, countries: {}, products: { P1: { end_of_life: 1 } } }).map(issue => `${issue.path}: ${issue.reason}`).join('\n');
+assert.match(lifecycleIssues, /products\.P1\.end_of_life: Fin de vie : valeur invalide/);
+assert.match(lifecycleIssues, /ids\.bundles\.B1\.end_of_life: Fin de vie : valeur invalide/);
+console.log('Lifecycle OK: end of life outside GA data and audited.');
 for (const [field, value] of [['rma', {}], ['spare_parts', {}], ['exchange', {}], ['exchange', { status: '' }]]) {
   const zones = allZones();
   zones.europe[field] = value;
